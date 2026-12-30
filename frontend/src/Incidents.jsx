@@ -11,6 +11,14 @@ export default function Incidents({ user }) {
     if (await act(`/incidents/${id}/interventions`, 'POST', formValues(event))) form.reset();
   }
 
+  // Une intervention écrite mais pas encore ajoutée serait perdue : elle est enregistrée avant.
+  async function resolve(form, id) {
+    const note = new FormData(form).get('note').trim();
+    if (note && !await act(`/incidents/${id}/interventions`, 'POST', { note })) return;
+    form.reset();
+    await setStatus(id, 'resolu');
+  }
+
   return (
     <>
       <h1>Pannes et maintenance</h1>
@@ -41,7 +49,7 @@ export default function Incidents({ user }) {
               <form className="inline" onSubmit={(event) => addNote(event, incident.id)}>
                 <label>Intervention<input name="note" maxLength={500} required /></label>
                 <button type="submit" className="quiet">Ajouter</button>
-                <button type="button" onClick={() => setStatus(incident.id, 'resolu')}>Marquer comme résolue</button>
+                <button type="button" onClick={(event) => resolve(event.currentTarget.form, incident.id)}>Marquer comme résolue</button>
               </form>
             )}
           </li>
