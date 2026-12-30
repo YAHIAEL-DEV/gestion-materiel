@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://materiel:${{ github.run_id }}@localhost:5432/materiel_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: materiel
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+          POSTGRES_DB: materiel_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U materiel" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backend - dépendances
+        run: npm ci --ignore-scripts
+        working-directory: backend
+      - name: Backend - tests et couverture
+        run: npm run test:coverage
+        working-directory: backend
+      - name: Frontend - dépendances
+        run: npm ci --ignore-scripts
+        working-directory: frontend
+      - name: Frontend - tests et couverture
+        run: npm run test:coverage
+        working-directory: frontend
+      - name: Frontend - build
+        run: npm run build
+        working-directory: frontend
+      - name: SonarQube - analyse et Quality Gate
+        run: bash .github/sonar.sh
+
+  docker:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Images Docker
+        run: |
+          docker build -t gestion-materiel-api:${{ github.sha }} backend
+          docker build -t gestion-materiel-web:${{ github.sha }} frontend
+      - name: Démarrage avec Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+          curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/api/health | grep ok
+          curl -sf -H 'Content-Type: application/json' -d '{"email":"admin@demo.ma","password":"demo1234"}' http://localhost:8080/api/auth/login | grep '"role":"admin"'
+          curl -sf http://localhost:8080 | grep '<title>'
+          docker compose ps

@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: materiel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copiez .env.example en .env}
+      POSTGRES_DB: materiel
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U materiel"]
+      interval: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    # Crée les tables et les données de démonstration, puis lance l'API.
+    command: sh -c "node db/seed.js && node src/server.js"
+    environment:
+      DATABASE_URL: postgres://materiel:${POSTGRES_PASSWORD}@db:5432/materiel
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
+  # Lancé seulement avec : docker compose --profile qualite up -d sonarqube
+  sonarqube:
+    image: sonarqube:community
+    profiles: ["qualite"]
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+
+volumes:
+  db-data:
+  sonar-data:
