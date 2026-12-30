@@ -212,6 +212,23 @@ test('pannes : prendre en charge, ajouter une intervention, résoudre', async ()
   expect(calls('POST', '/api/incidents/4/interventions')).toEqual([{ note: 'Nettoyage' }]);
 });
 
+test("pannes : résoudre enregistre l'intervention déjà écrite", async () => {
+  const incident = {
+    id: 4, equipment_name: 'Imprimante', description: 'Bourrage', reporter_name: 'Sara', technician_name: 'Karim',
+    created_at: '2026-12-01T10:00:00Z', resolved_at: null, status: 'en_cours', interventions: [],
+  };
+  const calls = open('/pannes', technician, {
+    'GET /api/incidents': [200, [incident]],
+    'PATCH /api/incidents/4/status': [200, {}],
+    'POST /api/incidents/4/interventions': [201, {}],
+  });
+  await screen.findByLabelText('Intervention');
+  fill('Intervention', 'Câble remplacé');
+  await click('Marquer comme résolue');
+  await waitFor(() => expect(calls('PATCH', '/api/incidents/4/status')).toEqual([{ status: 'resolu' }]));
+  expect(calls('POST', '/api/incidents/4/interventions')).toEqual([{ note: 'Câble remplacé' }]);
+});
+
 test('comptes : créer, changer un rôle, désactiver', async () => {
   const calls = open('/comptes', admin, {
     'GET /api/users': [200, [{ ...admin, active: true }, { ...employee, active: true }]],
